@@ -1,9 +1,5 @@
-# Ignorar ficheiros objeto e executáveis
+bin/*
+!bin/.gitkeep
 *.o
-*.exe
-*.a
 *.so
 *.dll
-
-# Ignorar tudo o que for gerado dentro da pasta bin
-bin/*

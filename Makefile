@@ -1,39 +1,51 @@
-# Compilador e flags
 CXX = g++
-CXXFLAGS = -Wall -std=c++11 -Iinclude -Isrc
+CFLAGS = -Wall -Wextra -std=c++23 -fPIC -Isrc
+LDFLAGS = -Lbin -Wl,-rpath,'$$ORIGIN'
 
-# Diretórios
-SRC_DIR = src
-BIN_DIR = bin
-TEST_DIR = test
+MODEL_SRC = src/Consulta.cpp src/DadosPaciente.cpp src/DataHora.cpp \
+            src/ErroHealthSync.cpp src/Medico.cpp src/Paciente.cpp \
+            src/Perfil.cpp src/RegistroClinico.cpp src/Sessao.cpp \
+            src/StatusConsulta.cpp src/Usuario.cpp
 
-# Nome dos executáveis finais
-TARGET = $(BIN_DIR)/main.exe
-TEST_TARGET = $(BIN_DIR)/testeRegressivo.exe
+REPO_SRC = src/RepGen.cpp src/FabricaRepositorio.cpp
 
-# Procura todos os ficheiros .cpp na pasta src
-SRCS = $(wildcard $(SRC_DIR)/*.cpp)
-# Transforma o nome dos ficheiros de .cpp para .o e coloca-os na pasta bin
-OBJS = $(patsubst $(SRC_DIR)/%.cpp, $(BIN_DIR)/%.o, $(SRCS))
+SERVICE_SRC = src/ServicoAgenda.cpp src/ServicoHistorico.cpp \
+              src/ServicoPacientes.cpp src/FabricaServicos.cpp
 
-# Para os testes, usamos todos os ficheiros da src (exceto o main.cpp principal para não dar conflito) mais o main.cpp dos testes
-TEST_SRCS = $(filter-out $(SRC_DIR)/main.cpp, $(SRCS)) $(TEST_DIR)/main.cpp
+UNIT_SRC = $(wildcard test/unit/*.cpp)
+FUNC_SRC = $(wildcard test/funcional/*.cpp)
 
-# Regra padrão: compila o projeto principal
-all: $(TARGET)
+all: bin/healthsync bin/unit_tests bin/funcional_tests
 
-# Gera o executável principal na pasta bin
-$(TARGET): $(OBJS)
-	$(CXX) $(CXXFLAGS) -o $@ $^
+bin/libhs_model.so: $(MODEL_SRC)
+	mkdir -p bin
+	$(CXX) $(CFLAGS) -shared $^ -o $@
 
-# Compila cada ficheiro .cpp para um ficheiro .o na pasta bin
-$(BIN_DIR)/%.o: $(SRC_DIR)/%.cpp
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+bin/libhs_repo.so: $(REPO_SRC) bin/libhs_model.so
+	$(CXX) $(CFLAGS) -shared $(REPO_SRC) $(LDFLAGS) -lhs_model -o $@
 
-# Regra dos testes (Exigência 9 do trabalho)
-testes:
-	$(CXX) $(CXXFLAGS) $(TEST_SRCS) -o $(TEST_TARGET)
+bin/libhs_service.so: $(SERVICE_SRC) bin/libhs_model.so
+	$(CXX) $(CFLAGS) -shared $(SERVICE_SRC) $(LDFLAGS) -lhs_model -o $@
 
-# Regra para limpar os ficheiros compilados
+bin/healthsync: src/main.cpp bin/libhs_service.so bin/libhs_repo.so bin/libhs_model.so
+	$(CXX) $(CFLAGS) src/main.cpp $(LDFLAGS) -lhs_service -lhs_repo -lhs_model -o $@
+
+bin/funcional_tests: $(FUNC_SRC) bin/libhs_service.so bin/libhs_repo.so bin/libhs_model.so
+	$(CXX) $(CFLAGS) $(FUNC_SRC) $(LDFLAGS) -lhs_service -lhs_repo -lhs_model -o $@
+
+bin/unit_tests: $(UNIT_SRC) bin/libhs_service.so bin/libhs_repo.so bin/libhs_model.so
+	$(CXX) $(CFLAGS) $(UNIT_SRC) $(LDFLAGS) -lhs_service -lhs_repo -lhs_model -o $@
+
+run: bin/healthsync
+	./bin/healthsync
+
+unit: bin/unit_tests
+	./bin/unit_tests
+
+funcional: bin/funcional_tests
+	./bin/funcional_tests
+
+tests: unit funcional
+
 clean:
-	rm -f $(BIN_DIR)/*.o $(BIN_DIR)/*.exe
+	rm -f bin/*

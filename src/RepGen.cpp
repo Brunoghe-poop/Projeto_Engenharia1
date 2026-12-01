@@ -1,7 +1,5 @@
 #include "RepGen.h"
 
-#include <stdexcept>
-
 RepGen::RepGen()
     : mtx_(), pacientes_(), consultas_(), proximoIdPaciente_(1),
       proximoIdConsulta_(1) {}
@@ -108,11 +106,4 @@ std::optional<Paciente> RepGen::buscarPaciente(int id) const {
 std::vector<Paciente> RepGen::listarPacientes() const {
     std::lock_guard<std::mutex> trava(mtx_);
     return pacientes_;
-}
-
-RepGen& RepGen::exigir(RepGen* repo) {
-    if (repo == nullptr) {
-        throw std::runtime_error("Servico sem repositorio associado");
-    }
-    return *repo;
 }

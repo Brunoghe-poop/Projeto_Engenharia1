@@ -1,0 +1,1553 @@
+==> Makefile <==
+CFLAGS = -Wall -Wextra -std=c++23 -Isrc
+
+SRC = $(wildcard src/*.cpp)
+TEST_SRC = $(filter-out src/main.cpp,$(SRC))
+UNIT_SRC = $(wildcard test/unit/*.cpp)
+FUNC_SRC = $(wildcard test/funcional/*.cpp)
+
+
+run:
+	mkdir -p bin
+	g++ $(SRC) $(CFLAGS) -o bin/healthsync
+	./bin/healthsync
+
+unit:
+	mkdir -p bin
+	g++ $(UNIT_SRC) $(TEST_SRC) $(CFLAGS) -o bin/unit_tests
+	./bin/unit_tests
+
+funcional:
+	mkdir -p bin
+	g++ $(FUNC_SRC) $(TEST_SRC) $(CFLAGS) -o bin/funcional_tests
+	./bin/funcional_tests
+
+tests: unit funcional
+
+clean:
+	rm -f bin/*
+
+==> src/Consulta.h <==
+#ifndef CONSULTA_H
+#define CONSULTA_H
+
+#include "DataHora.h"
+#include "Medico.h"
+#include "Paciente.h"
+#include "RegistroClinico.h"
+#include "StatusConsulta.h"
+#include <string>
+
+class Consulta {
+private:
+    int id_;
+    DataHora dataHora_;
+    int duracaoMin_;
+    StatusConsulta status_;
+    Paciente paciente_;
+    Medico medico_;
+    RegistroClinico* registro_;
+
+public:
+    //construtor 1
+    Consulta();
+    
+    //construtor 2
+    Consulta(const Paciente& paciente, const Medico& medico,
+             const DataHora& dataHora, int duracaoMin = 30);
+    
+    //construtor 3
+    Consulta(const Consulta& outra);             
+    Consulta& operator=(const Consulta& outra);  
+    
+    //destrutor
+    ~Consulta();
+    
+    // getters
+    int getId() const;
+    const DataHora& getDataHora() const;
+    const DataHora& getHorario() const;  // sinonimo de getDataHora()
+    int getDuracaoMin() const;
+    StatusConsulta getStatus() const;
+    std::string getStatusStr() const;
+    const Medico& getMedico() const;
+    const Paciente& getPaciente() const;
+    const std::string& getNomePaciente() const;
+    const RegistroClinico* getRegistro() const;  // nullptr se ainda nao existe
+    RegistroClinico& obterOuCriarRegistro();     // cria sob demanda (composicao)
+
+    // setters
+    void setId(int id);
+    void setStatus(StatusConsulta status);
+};
+
+#endif  // CONSULTA_H
+
+==> src/DadosPaciente.h <==
+#ifndef DADOSPACIENTE_H
+#define DADOSPACIENTE_H
+
+#include <string>
+
+// Dados de entrada do cadastro (objeto de transferencia, sem id)
+class DadosPaciente {
+private:
+    std::string nome_;
+    std::string cpf_;
+    std::string telefone_;    
+public:
+    // construtor 1
+    DadosPaciente();
+
+    // construtor 2
+    DadosPaciente(const std::string& nome, const std::string& cpf,
+                  const std::string& telefone = "");
+    
+    // construtor 3
+    DadosPaciente(const DadosPaciente& outros);
+    DadosPaciente& operator=(const DadosPaciente& outros);
+
+    // destrutor
+    ~DadosPaciente();
+    
+    //getters
+    const std::string& getNome() const;
+    const std::string& getCpf() const;
+    const std::string& getTelefone() const;
+};
+
+#endif  // DADOSPACIENTE_H
+
+==> src/DataHora.h <==
+#ifndef DATAHORA_H
+#define DATAHORA_H
+
+#include <string>
+
+class DataHora {
+private:
+    long long chave() const;  // AAAAMMDDHHMM, permite comparar cronologicamente
+    int ano_, mes_, dia_, hora_, minuto_;
+
+public:
+    // construtor 1
+    DataHora();  // data invalida (0000-00-00 00:00)
+
+    // construtor 2
+    DataHora(int ano, int mes, int dia, int hora, int minuto);
+
+    // construtor 3
+    explicit DataHora(const std::string& texto);  // "AAAA-MM-DD HH:MM"
+
+    // construtor 4
+    DataHora(const DataHora& outra);
+
+    // destrutor
+    ~DataHora();
+
+    // getters
+    int getAno() const;
+    int getMes() const;
+    int getDia() const;
+    int getHora() const;
+    int getMinuto() const;
+
+    // operador de cópia de DataHora
+    DataHora& operator=(const DataHora& outra);
+    
+    // booleanos de verificacao
+    bool ehValida() const;
+    bool ehPassado() const;                      // compara com o relogio do sistema
+    bool mesmoDia(const DataHora& outra) const;  // ignora hora e minuto
+    std::string str() const;                   // "AAAA-MM-DD HH:MM"
+
+    // definição de operadores para relacionamento direto
+    bool operator==(const DataHora& outra) const;
+    bool operator<(const DataHora& outra) const;
+};
+
+#endif  // DATAHORA_H
+
+==> src/ErroHealthSync.h <==
+#ifndef ERROHEALTHSYNC_H
+#define ERROHEALTHSYNC_H
+
+#include <string>
+
+enum class ErroHealthSync {
+    CpfDuplicado,
+    HorarioOcupado,
+    AcessoNegado,
+    DadosInvalidos,
+    NaoEncontrado
+};
+
+std::string paraString(ErroHealthSync erro);
+
+#endif  // ERROHEALTHSYNC_H
+
+==> src/Medico.h <==
+#ifndef MEDICO_H
+#define MEDICO_H
+
+#include "Usuario.h"
+#include <string>
+
+class Medico : public Usuario {
+public:
+    Medico();
+    Medico(int id, const std::string& nome, const std::string& expediente = "");
+    Medico(const Medico& outro);
+    Medico& operator=(const Medico& outro);
+    ~Medico() override;
+
+    const std::string& getExpediente() const;
+
+private:
+    std::string expediente_;
+};
+
+#endif  // MEDICO_H
+
+==> src/Paciente.h <==
+#ifndef PACIENTE_H
+#define PACIENTE_H
+
+#include "Usuario.h"
+#include <string>
+
+class Paciente {
+public:
+    Paciente();
+    Paciente(int id, const std::string& nome, const std::string& cpf,
+             const std::string& telefone = "");
+    Paciente(const Paciente& outro);             // copia profunda do acesso
+    Paciente& operator=(const Paciente& outro);  // copia profunda do acesso
+    ~Paciente();                                 // libera o acesso
+
+    int getId() const;
+    const std::string& getNome() const;
+    const std::string& getCpf() const;
+    const std::string& getTelefone() const;
+    const Usuario* getAcesso() const;  // nullptr se nao ha login
+
+    // remove pontuacao: "000.000.000-00" -> "00000000000"
+    static std::string normalizarCpf(const std::string& cpf);
+
+    void setId(int id);
+    void setAcesso(const Usuario& usuario);
+    void removerAcesso();
+
+private:
+    int id_;
+    std::string nome_;
+    std::string cpf_;
+    std::string telefone_;
+    Usuario* acesso_;
+};
+
+#endif  // PACIENTE_H
+
+==> src/Perfil.h <==
+#ifndef PERFIL_H
+#define PERFIL_H
+
+#include <string>
+
+enum class Perfil { Administrador, Gerente, Medico, Recepcionista, Paciente };
+
+std::string paraString(Perfil perfil);
+
+// Recepcionista e os perfis que herdam suas permissoes (gerente, administrador)
+bool temPermissaoRecepcao(Perfil perfil);
+
+#endif  // PERFIL_H
+
+==> src/RegistroClinico.h <==
+#ifndef REGISTROCLINICO_H
+#define REGISTROCLINICO_H
+
+#include <string>
+
+class RegistroClinico {
+public:
+    RegistroClinico();
+    RegistroClinico(const RegistroClinico& outro);
+    RegistroClinico& operator=(const RegistroClinico& outro);
+    ~RegistroClinico();
+
+    void setDiagnostico(const std::string& texto);
+    void setPrescricao(const std::string& texto);
+    const std::string& getDiagnostico() const;
+    const std::string& getPrescricao() const;
+
+private:
+    std::string diagnostico_;
+    std::string prescricao_;
+};
+
+#endif  // REGISTROCLINICO_H
+
+==> src/RepGen.h <==
+#ifndef REPGEN_H
+#define REPGEN_H
+
+#include "Consulta.h"
+#include "DataHora.h"
+#include "ErroHealthSync.h"
+#include "Paciente.h"
+#include <cstddef>
+#include <expected>
+#include <mutex>
+#include <optional>
+#include <vector>
+
+// -----------------------------------------------------------------------------
+// RepGen: repositorio em memoria. As operacoes de escrita sao atomicas (mutex),
+// simulando a transacao ACID usada para impedir conflitos de horario.
+// -----------------------------------------------------------------------------
+class RepGen {
+public:
+    RepGen();
+    RepGen(const RepGen& outro);
+    RepGen& operator=(const RepGen& outro);
+    ~RepGen();
+
+    // atribui id e grava; CpfDuplicado se o CPF ja existe
+    std::expected<Paciente, ErroHealthSync> inserirPaciente(const Paciente& p);
+
+    // verifica o conflito (medico + horario) e grava na MESMA secao critica
+    std::expected<Consulta, ErroHealthSync> inserirConsultaSeLivre(
+        const Consulta& c);
+
+    std::optional<Paciente> buscarPaciente(int id) const;
+    std::vector<Paciente> listarPacientes() const;
+
+    std::optional<Consulta> buscarConsulta(int id) const;
+    bool atualizarConsulta(const Consulta& c);
+    std::vector<Consulta> listarConsultasDoDia(const DataHora& dia) const;
+
+    // Falha de infraestrutura (servico sem repositorio): lanca std::runtime_error
+    static RepGen& exigir(RepGen* repo);
+
+    std::size_t totalPacientes() const;
+    std::size_t totalConsultas() const;
+
+private:
+    mutable std::mutex mtx_;
+    std::vector<Paciente> pacientes_;
+    std::vector<Consulta> consultas_;
+    int proximoIdPaciente_;
+    int proximoIdConsulta_;
+};
+
+#endif  // REPGEN_H
+
+==> src/ServicoAgenda.h <==
+#ifndef SERVICOAGENDA_H
+#define SERVICOAGENDA_H
+
+#include "Consulta.h"
+#include "DataHora.h"
+#include "ErroHealthSync.h"
+#include "Medico.h"
+#include "Paciente.h"
+#include "RepGen.h"
+#include "Sessao.h"
+#include <expected>
+#include <vector>
+
+class ServicoAgenda {
+public:
+    ServicoAgenda();
+    explicit ServicoAgenda(RepGen& repo);
+    ServicoAgenda(const ServicoAgenda& outro);
+    ServicoAgenda& operator=(const ServicoAgenda& outro);
+    ~ServicoAgenda();
+
+    // CASO-02
+    std::expected<Consulta, ErroHealthSync> agendarConsulta(
+        const Paciente& paciente, const Medico& medico, const DataHora& horario,
+        const Sessao& sessao);
+
+    // CASO-03 (consultas canceladas nao sao devolvidas)
+    std::expected<std::vector<Consulta>, ErroHealthSync> consultarAgenda(
+        const DataHora& dia, const Sessao& sessao);
+
+    // Agenda individual do medico logado (so o proprio medico, sem dados clinicos)
+    std::expected<std::vector<Consulta>, ErroHealthSync> consultarAgendaDoMedico(
+        const DataHora& dia, const Sessao& sessao);
+
+private:
+    RepGen* repo_;
+};
+
+#endif  // SERVICOAGENDA_H
+
+==> src/ServicoHistorico.h <==
+#ifndef SERVICOHISTORICO_H
+#define SERVICOHISTORICO_H
+
+#include "ErroHealthSync.h"
+#include "RepGen.h"
+#include "Sessao.h"
+#include <expected>
+#include <optional>
+#include <string>
+
+class ServicoHistorico {
+public:
+    ServicoHistorico();
+    explicit ServicoHistorico(RepGen& repo);
+    ServicoHistorico(const ServicoHistorico& outro);
+    ServicoHistorico& operator=(const ServicoHistorico& outro);
+    ~ServicoHistorico();
+
+    // CASO-04 e CASO-05: apenas o medico vinculado a consulta
+    bool registrarDiagnostico(int idConsulta, const std::string& texto,
+                              const Sessao& sessao);
+    bool registrarPrescricao(int idConsulta, const std::string& texto,
+                             const Sessao& sessao);
+
+    // Sigilo clinico: administrativos recebem AcessoNegado
+    std::expected<std::string, ErroHealthSync> consultarDiagnostico(
+        int idConsulta, const Sessao& sessao);
+    std::expected<std::string, ErroHealthSync> consultarPrescricao(
+        int idConsulta, const Sessao& sessao);
+
+    std::optional<ErroHealthSync> getUltimoErro() const;
+
+private:
+    bool registrar(int idConsulta, const std::string& texto,
+                   const Sessao& sessao, bool ehDiagnostico);
+    std::expected<std::string, ErroHealthSync> consultar(
+        int idConsulta, const Sessao& sessao, bool ehDiagnostico);
+
+    RepGen* repo_;
+    std::optional<ErroHealthSync> ultimoErro_;
+};
+
+#endif  // SERVICOHISTORICO_H
+
+==> src/ServicoPacientes.h <==
+#ifndef SERVICOPACIENTES_H
+#define SERVICOPACIENTES_H
+
+#include "DadosPaciente.h"
+#include "ErroHealthSync.h"
+#include "Paciente.h"
+#include "RepGen.h"
+#include "Sessao.h"
+#include <expected>
+#include <optional>
+#include <vector>
+
+class ServicoPacientes {
+public:
+    ServicoPacientes();
+    explicit ServicoPacientes(RepGen& repo);
+    ServicoPacientes(const ServicoPacientes& outro);
+    ServicoPacientes& operator=(const ServicoPacientes& outro);
+    ~ServicoPacientes();
+
+    // CASO-01. Devolve false e registra o motivo em getUltimoErro()
+    bool cadastrar(const DadosPaciente& dados, Paciente& criado,
+                   const Sessao& sessao);
+    // Consultas de pacientes (mesma permissao da recepcao)
+    std::expected<Paciente, ErroHealthSync> buscarPorId(int id, const Sessao& sessao);
+    std::expected<std::vector<Paciente>, ErroHealthSync> listar(const Sessao& sessao);
+
+    std::optional<ErroHealthSync> getUltimoErro() const;
+
+private:
+    RepGen* repo_;
+    std::optional<ErroHealthSync> ultimoErro_;
+};
+
+#endif  // SERVICOPACIENTES_H
+
+==> src/Sessao.h <==
+#ifndef SESSAO_H
+#define SESSAO_H
+
+#include "Perfil.h"
+#include "Usuario.h"
+
+class Sessao {
+public:
+    Sessao();
+    explicit Sessao(const Usuario& usuario);
+    Sessao(const Sessao& outra);
+    Sessao& operator=(const Sessao& outra);
+    ~Sessao();
+
+    const Usuario& getUsuario() const;
+    int getIdUsuario() const;
+    Perfil getPerfil() const;
+
+private:
+    Usuario usuario_;
+};
+
+#endif  // SESSAO_H
+
+==> src/StatusConsulta.h <==
+#ifndef STATUSCONSULTA_H
+#define STATUSCONSULTA_H
+
+#include <string>
+
+enum class StatusConsulta { Agendada, Confirmada, Cancelada };
+
+std::string paraString(StatusConsulta status);
+
+#endif  // STATUSCONSULTA_H
+
+==> src/Usuario.h <==
+#ifndef USUARIO_H
+#define USUARIO_H
+
+#include "Perfil.h"
+#include <string>
+
+class Usuario {
+public:
+    Usuario();
+    Usuario(int id, const std::string& nome, Perfil perfil,
+            const std::string& email = "");
+    Usuario(const Usuario& outro);
+    Usuario& operator=(const Usuario& outro);
+    virtual ~Usuario();  // virtual: Medico e destruido corretamente via Usuario*
+
+    int getId() const;
+    const std::string& getNome() const;
+    const std::string& getEmail() const;
+    Perfil getPerfil() const;
+
+private:
+    int id_;
+    std::string nome_;
+    std::string email_;
+    Perfil perfil_;
+};
+
+#endif  // USUARIO_H
+
+==> src/Consulta.cpp <==
+#include "Consulta.h"
+//construtor 1
+Consulta::Consulta()
+    : id_(0), dataHora_(), duracaoMin_(30), status_(StatusConsulta::Agendada),
+      paciente_(), medico_(), registro_(nullptr) {}
+//construtor 2
+Consulta::Consulta(const Paciente& paciente, const Medico& medico,
+                   const DataHora& dataHora, int duracaoMin)
+    : id_(0), dataHora_(dataHora), duracaoMin_(duracaoMin),
+      status_(StatusConsulta::Agendada), paciente_(paciente), medico_(medico),
+      registro_(nullptr) {}
+
+//construtor 3
+Consulta::Consulta(const Consulta& outra)
+    : id_(outra.id_), dataHora_(outra.dataHora_), duracaoMin_(outra.duracaoMin_),
+      status_(outra.status_), paciente_(outra.paciente_), medico_(outra.medico_),
+      registro_(outra.registro_ ? new RegistroClinico(*outra.registro_) : nullptr) {}
+
+// destrutor
+Consulta::~Consulta() { delete registro_; }
+
+//getters
+int Consulta::getId() const { return id_; }
+const DataHora& Consulta::getDataHora() const { return dataHora_; }
+const DataHora& Consulta::getHorario() const { return dataHora_; }
+int Consulta::getDuracaoMin() const { return duracaoMin_; }
+StatusConsulta Consulta::getStatus() const { return status_; }
+std::string Consulta::getStatusStr() const { return paraString(status_); }
+const Medico& Consulta::getMedico() const { return medico_; }
+const Paciente& Consulta::getPaciente() const { return paciente_; }
+const std::string& Consulta::getNomePaciente() const { return paciente_.getNome(); }
+const RegistroClinico* Consulta::getRegistro() const { return registro_; }
+
+// setters
+void Consulta::setId(int id) { id_ = id; }
+void Consulta::setStatus(StatusConsulta status) { status_ = status; }
+
+// copia dados de uma consulta
+Consulta& Consulta::operator=(const Consulta& outra) {
+    if (this != &outra) {
+        RegistroClinico* novoRegistro =
+            outra.registro_ ? new RegistroClinico(*outra.registro_) : nullptr;
+        delete registro_;
+        registro_ = novoRegistro;
+        id_ = outra.id_;
+        dataHora_ = outra.dataHora_;
+        duracaoMin_ = outra.duracaoMin_;
+        status_ = outra.status_;
+        paciente_ = outra.paciente_;
+        medico_ = outra.medico_;
+    }
+    return *this;
+}
+
+RegistroClinico& Consulta::obterOuCriarRegistro() {
+    if (registro_ == nullptr) registro_ = new RegistroClinico();
+    return *registro_;
+}
+
+
+
+
+==> src/DadosPaciente.cpp <==
+#include "DadosPaciente.h"
+// construtor 1
+DadosPaciente::DadosPaciente() : nome_(), cpf_(), telefone_() {}
+
+// construtor 2
+DadosPaciente::DadosPaciente(const std::string& nome, const std::string& cpf,
+                             const std::string& telefone)
+    : nome_(nome), cpf_(cpf), telefone_(telefone) {}
+
+// construtor 3
+DadosPaciente::DadosPaciente(const DadosPaciente& outros)
+    : nome_(outros.nome_), cpf_(outros.cpf_), telefone_(outros.telefone_) {}
+
+// destrutor
+DadosPaciente::~DadosPaciente() {}
+
+// getters
+const std::string& DadosPaciente::getNome() const { return nome_; }
+const std::string& DadosPaciente::getCpf() const { return cpf_; }
+const std::string& DadosPaciente::getTelefone() const { return telefone_; }
+
+// função de cópia de dados
+DadosPaciente& DadosPaciente::operator=(const DadosPaciente& outros) {
+    if (this != &outros) {
+        nome_ = outros.nome_;
+        cpf_ = outros.cpf_;
+        telefone_ = outros.telefone_;
+    }
+    return *this;
+}
+
+==> src/DataHora.cpp <==
+#include "DataHora.h"
+
+#include <cstdio>
+#include <ctime>
+
+namespace {
+
+int diasNoMes(int ano, int mes) {
+    static const int dias[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+
+    //anos bissextos
+    const bool bissexto = (ano % 4 == 0 && ano % 100 != 0) || (ano % 400 == 0);
+
+
+    return (mes == 2 && bissexto) ? 29 : dias[mes - 1];
+}
+
+}  // namespace para "esconder" a função e evitar uso em outros arquivos
+
+// construtor 1
+DataHora::DataHora() : ano_(0), mes_(0), dia_(0), hora_(0), minuto_(0) {}
+
+// construtor 2
+DataHora::DataHora(int ano, int mes, int dia, int hora, int minuto)
+    : ano_(ano), mes_(mes), dia_(dia), hora_(hora), minuto_(minuto) {}
+
+// construtor 3
+DataHora::DataHora(const std::string& texto)
+    : ano_(0), mes_(0), dia_(0), hora_(0), minuto_(0) {
+    int a, me, d, h, mi;
+    if (std::sscanf(texto.c_str(), "%d-%d-%d %d:%d", &a, &me, &d, &h, &mi) == 5) {
+        ano_ = a; mes_ = me; dia_ = d; hora_ = h; minuto_ = mi;
+    }  // texto mal formatado -> permanece invalida
+}
+
+// construtor 4
+DataHora::DataHora(const DataHora& outra)
+    : ano_(outra.ano_), mes_(outra.mes_), dia_(outra.dia_),
+      hora_(outra.hora_), minuto_(outra.minuto_) {}
+
+// destrutor
+DataHora::~DataHora() {}
+
+// getters
+int DataHora::getAno() const { return ano_; }
+int DataHora::getMes() const { return mes_; }
+int DataHora::getDia() const { return dia_; }
+int DataHora::getHora() const { return hora_; }
+int DataHora::getMinuto() const { return minuto_; }
+
+
+// operador para cópia
+DataHora& DataHora::operator=(const DataHora& outra) {
+    if (this != &outra) {
+        ano_ = outra.ano_;
+        mes_ = outra.mes_;
+        dia_ = outra.dia_;
+        hora_ = outra.hora_;
+        minuto_ = outra.minuto_;
+    }
+    return *this;
+}
+
+// definicao de variavel privada
+long long DataHora::chave() const {
+    return (((static_cast<long long>(ano_) * 100 + mes_) * 100 + dia_) * 100 +
+            hora_) * 100 + minuto_;
+}
+
+// booleanos para verificacao e validacao
+bool DataHora::ehValida() const {
+    if (ano_ < 1 || mes_ < 1 || mes_ > 12) return false;
+    if (dia_ < 1 || dia_ > diasNoMes(ano_, mes_)) return false;
+    return hora_ >= 0 && hora_ <= 23 && minuto_ >= 0 && minuto_ <= 59;
+}
+
+bool DataHora::ehPassado() const {
+    const std::time_t agora = std::time(nullptr);
+    const std::tm* t = std::localtime(&agora);
+    const DataHora atual(t->tm_year + 1900, t->tm_mon + 1, t->tm_mday,
+                         t->tm_hour, t->tm_min);
+    return chave() < atual.chave();
+}
+
+bool DataHora::mesmoDia(const DataHora& outra) const {
+    return ano_ == outra.ano_ && mes_ == outra.mes_ && dia_ == outra.dia_;
+}
+
+std::string DataHora::str() const {
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%04d-%02d-%02d %02d:%02d",
+                  ano_, mes_, dia_, hora_, minuto_);
+    return buffer;
+}
+
+// operadores para manipulacao
+bool DataHora::operator==(const DataHora& outra) const {
+    return chave() == outra.chave();
+}
+
+bool DataHora::operator<(const DataHora& outra) const {
+    return chave() < outra.chave();
+}
+
+==> src/ErroHealthSync.cpp <==
+#include "ErroHealthSync.h"
+
+std::string paraString(ErroHealthSync erro) {
+    switch (erro) {
+        case ErroHealthSync::CpfDuplicado:   return "CpfDuplicado";
+        case ErroHealthSync::HorarioOcupado: return "HorarioOcupado";
+        case ErroHealthSync::AcessoNegado:   return "AcessoNegado";
+        case ErroHealthSync::DadosInvalidos: return "DadosInvalidos";
+        case ErroHealthSync::NaoEncontrado:  return "NaoEncontrado";
+    }
+    return "Desconhecido";
+}
+
+==> src/main.cpp <==
+#include <iostream>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "Consulta.h"
+#include "DadosPaciente.h"
+#include "DataHora.h"
+#include "ErroHealthSync.h"
+#include "Medico.h"
+#include "Paciente.h"
+#include "Perfil.h"
+#include "RepGen.h"
+#include "ServicoAgenda.h"
+#include "ServicoHistorico.h"
+#include "ServicoPacientes.h"
+#include "Sessao.h"
+#include "Usuario.h"
+
+namespace {
+
+// Lancada quando a entrada padrao acaba (Ctrl+D / arquivo redirecionado)
+struct FimDeEntrada {};
+
+// ----------------------------- entrada e saida -------------------------------
+std::string aparar(const std::string& s) {
+    const char* espacos = " \t\r\n";
+    const std::size_t ini = s.find_first_not_of(espacos);
+    if (ini == std::string::npos) return "";
+    return s.substr(ini, s.find_last_not_of(espacos) - ini + 1);
+}
+
+std::string lerLinha(const std::string& pergunta) {
+    std::cout << pergunta << std::flush;
+    std::string linha;
+    if (!std::getline(std::cin, linha)) throw FimDeEntrada{};
+    return aparar(linha);
+}
+
+int lerInteiro(const std::string& pergunta) {
+    while (true) {
+        const std::string texto = lerLinha(pergunta);
+        try {
+            std::size_t usados = 0;
+            const int valor = std::stoi(texto, &usados);
+            if (usados == texto.size()) return valor;
+        } catch (const std::exception&) {
+        }
+        std::cout << "  Digite um numero inteiro.\n";
+    }
+}
+
+std::string mensagem(ErroHealthSync e) {
+    switch (e) {
+        case ErroHealthSync::CpfDuplicado:   return "ja existe paciente com esse CPF.";
+        case ErroHealthSync::HorarioOcupado: return "o medico ja tem consulta nesse horario.";
+        case ErroHealthSync::AcessoNegado:   return "acesso negado para o seu perfil.";
+        case ErroHealthSync::DadosInvalidos: return "dados invalidos (confira nome, CPF, data e hora).";
+        case ErroHealthSync::NaoEncontrado:  return "registro nao encontrado.";
+    }
+    return "erro desconhecido.";
+}
+
+void erro(ErroHealthSync e) { std::cout << "  [ERRO] " << mensagem(e) << "\n"; }
+void erro(const std::optional<ErroHealthSync>& e) {
+    if (e) erro(*e);
+}
+
+void imprimirConsulta(const Consulta& c) {
+    std::cout << "  #" << c.getId() << "  " << c.getDataHora().str()
+              << "  Paciente: " << c.getNomePaciente()
+              << "  Medico: " << c.getMedico().getNome()
+              << "  [" << c.getStatusStr() << "]\n";
+}
+
+void imprimirAgenda(const std::vector<Consulta>& agenda) {
+    if (agenda.empty()) {
+        std::cout << "  Nenhuma consulta nessa data.\n";
+        return;
+    }
+    for (const Consulta& c : agenda) imprimirConsulta(c);
+}
+
+// Le "AAAA-MM-DD" e devolve a data (hora 00:00); invalida se mal formatada
+DataHora lerDia() {
+    return DataHora(lerLinha("  Data (AAAA-MM-DD): ") + " 00:00");
+}
+
+// ------------------------------ casos de uso ---------------------------------
+struct Clinica {
+    ServicoPacientes& pacientes;
+    ServicoAgenda& agenda;
+    ServicoHistorico& historico;
+    const std::vector<Medico>& medicos;
+};
+
+void cadastrarPaciente(Clinica& cl, const Sessao& sessao) {  // CASO-01
+    std::cout << "\n-- Cadastrar paciente --\n";
+    const std::string nome = lerLinha("  Nome: ");
+    const std::string cpf = lerLinha("  CPF (11 digitos): ");
+    const std::string tel = lerLinha("  Telefone (opcional): ");
+
+    Paciente criado;
+    if (cl.pacientes.cadastrar(DadosPaciente(nome, cpf, tel), criado, sessao)) {
+        std::cout << "  Paciente cadastrado com sucesso. ID: " << criado.getId() << "\n";
+    } else {
+        erro(cl.pacientes.getUltimoErro());
+    }
+}
+
+void listarPacientes(Clinica& cl, const Sessao& sessao) {
+    std::cout << "\n-- Pacientes cadastrados --\n";
+    auto lista = cl.pacientes.listar(sessao);
+    if (!lista) return erro(lista.error());
+    if (lista->empty()) std::cout << "  Nenhum paciente cadastrado.\n";
+    for (const Paciente& p : *lista) {
+        std::cout << "  ID " << p.getId() << "  " << p.getNome() << "  CPF " << p.getCpf() << "\n";
+    }
+}
+
+void agendarConsulta(Clinica& cl, const Sessao& sessao) {  // CASO-02
+    std::cout << "\n-- Agendar consulta --\n";
+    const int idPaciente = lerInteiro("  ID do paciente: ");
+    auto paciente = cl.pacientes.buscarPorId(idPaciente, sessao);
+    if (!paciente) return erro(paciente.error());
+
+    std::cout << "  Medicos disponiveis:\n";
+    for (const Medico& m : cl.medicos) {
+        std::cout << "    ID " << m.getId() << "  " << m.getNome() << "  (" << m.getExpediente() << ")\n";
+    }
+    const int idMedico = lerInteiro("  ID do medico: ");
+    const Medico* escolhido = nullptr;
+    for (const Medico& m : cl.medicos) {
+        if (m.getId() == idMedico) escolhido = &m;
+    }
+    if (escolhido == nullptr) return erro(ErroHealthSync::NaoEncontrado);
+
+    const DataHora horario(lerLinha("  Data e hora (AAAA-MM-DD HH:MM): "));
+    auto consulta = cl.agenda.agendarConsulta(*paciente, *escolhido, horario, sessao);
+    if (!consulta) return erro(consulta.error());
+
+    std::cout << "  Consulta agendada com sucesso:\n";
+    imprimirConsulta(*consulta);
+}
+
+void verAgendaGeral(Clinica& cl, const Sessao& sessao) {  // CASO-03
+    std::cout << "\n-- Agenda geral do dia --\n";
+    auto agenda = cl.agenda.consultarAgenda(lerDia(), sessao);
+    if (!agenda) return erro(agenda.error());
+    imprimirAgenda(*agenda);
+}
+
+void verMinhaAgenda(Clinica& cl, const Sessao& sessao) {
+    std::cout << "\n-- Minha agenda do dia --\n";
+    auto agenda = cl.agenda.consultarAgendaDoMedico(lerDia(), sessao);
+    if (!agenda) return erro(agenda.error());
+    imprimirAgenda(*agenda);
+}
+
+void registrarClinico(Clinica& cl, const Sessao& sessao, bool diagnostico) {  // CASO-04 e 05
+    std::cout << (diagnostico ? "\n-- Registrar diagnostico --\n" : "\n-- Registrar prescricao --\n");
+    const int idConsulta = lerInteiro("  ID da consulta: ");
+    const std::string texto = lerLinha(diagnostico ? "  Diagnostico: " : "  Prescricao: ");
+
+    const bool ok = diagnostico ? cl.historico.registrarDiagnostico(idConsulta, texto, sessao)
+                                : cl.historico.registrarPrescricao(idConsulta, texto, sessao);
+    if (ok) std::cout << "  Registro gravado no historico da consulta #" << idConsulta << ".\n";
+    else erro(cl.historico.getUltimoErro());
+}
+
+void lerClinico(Clinica& cl, const Sessao& sessao, bool diagnostico) {
+    std::cout << (diagnostico ? "\n-- Ler diagnostico --\n" : "\n-- Ler prescricao --\n");
+    const int idConsulta = lerInteiro("  ID da consulta: ");
+    auto texto = diagnostico ? cl.historico.consultarDiagnostico(idConsulta, sessao)
+                             : cl.historico.consultarPrescricao(idConsulta, sessao);
+    if (!texto) return erro(texto.error());
+    std::cout << "  " << (diagnostico ? "Diagnostico: " : "Prescricao: ") << *texto << "\n";
+}
+
+// ------------------------------- telas ---------------------------------------
+// Repete o menu ate o usuario escolher 0 (voltar a tela de login)
+void menuPrincipal(Clinica& cl, const Sessao& sessao) {
+    while (true) {
+        std::cout << "\n=== HealthSync | " << sessao.getUsuario().getNome()
+                  << " (" << paraString(sessao.getPerfil()) << ") ===\n"
+                  << " 1 - Cadastrar paciente\n"
+                  << " 2 - Listar pacientes\n"
+                  << " 3 - Agendar consulta\n"
+                  << " 4 - Ver agenda geral do dia\n";
+
+                  if(sessao.getPerfil() == Perfil::Medico){
+                    std::cout << " 5 - Ver minha agenda do dia\n"
+                  << " 6 - Registrar diagnostico\n"
+                  << " 7 - Registrar prescricao\n";
+                  }
+                  
+                  std:: cout << " 8 - Ler diagnostico\n"
+                  << " 9 - Ler prescricao\n"
+                  << " 0 - Trocar de usuario\n";
+        switch (lerInteiro("Opcao: ")) {
+            case 1: cadastrarPaciente(cl, sessao); break;
+            case 2: listarPacientes(cl, sessao); break;
+            case 3: agendarConsulta(cl, sessao); break;
+            case 4: verAgendaGeral(cl, sessao); break;
+            case 5: verMinhaAgenda(cl, sessao); break;
+            case 6: registrarClinico(cl, sessao, true); break;
+            case 7: registrarClinico(cl, sessao, false); break;
+            case 8: lerClinico(cl, sessao, true); break;
+            case 9: lerClinico(cl, sessao, false); break;
+            case 0: return;
+            default: std::cout << "  Opcao invalida.\n";
+        }
+    }
+}
+
+}  // namespace
+
+int main() {
+    // Carga inicial (a gestao de usuarios esta fora do escopo desta sprint)
+    const Usuario recepcionista(1, "Ana Lima", Perfil::Recepcionista);
+
+    const std::vector<Medico> medicos = {
+        Medico(4, "Dr. Marcos", "Seg a Sex, 8h-12h"),
+        Medico(5, "Dra. Helena", "Seg a Sex, 13h-18h"),
+    };
+
+    RepGen repo;
+    ServicoPacientes servicoPacientes(repo);
+    ServicoAgenda servicoAgenda(repo);
+    ServicoHistorico servicoHistorico(repo);
+    Clinica clinica{servicoPacientes, servicoAgenda, servicoHistorico, medicos};
+
+    try {
+        while (true) {
+            std::cout << "\n=== HealthSync - Gestao de Consultas ===\n"
+                      << "Entrar como:\n"
+                      << " 1 - " << recepcionista.getNome() << " (Recepcionista)\n";
+            for (std::size_t i = 0; i < medicos.size(); ++i) {
+                std::cout << " " << i + 2 << " - " << medicos[i].getNome() << " (Medico)\n";
+            }
+            std::cout << " 0 - Sair\n\n";
+
+            const int opcao = lerInteiro("Opcao: ");
+            if (opcao == 0) break;
+            if (opcao == 1) {
+                menuPrincipal(clinica, Sessao(recepcionista));
+            } else if (opcao >= 2 && opcao < static_cast<int>(medicos.size()) + 2) {
+                menuPrincipal(clinica, Sessao(medicos[opcao - 2]));
+            } else {
+                std::cout << "  Opcao invalida.\n";
+            }
+        }
+    } catch (const FimDeEntrada&) {
+        std::cout << "\n";
+    }
+    std::cout << "Ate logo!\n";
+    return 0;
+}
+
+==> src/Medico.cpp <==
+#include "Medico.h"
+
+Medico::Medico() : Usuario(), expediente_() {}
+
+Medico::Medico(int id, const std::string& nome, const std::string& expediente)
+    : Usuario(id, nome, Perfil::Medico), expediente_(expediente) {}
+
+Medico::Medico(const Medico& outro)
+    : Usuario(outro), expediente_(outro.expediente_) {}
+
+Medico& Medico::operator=(const Medico& outro) {
+    if (this != &outro) {
+        Usuario::operator=(outro);  // parte herdada
+        expediente_ = outro.expediente_;
+    }
+    return *this;
+}
+
+Medico::~Medico() {}
+
+const std::string& Medico::getExpediente() const { return expediente_; }
+
+==> src/Paciente.cpp <==
+#include "Paciente.h"
+
+#include <cctype>
+
+Paciente::Paciente() : id_(0), nome_(), cpf_(), telefone_(), acesso_(nullptr) {}
+
+Paciente::Paciente(int id, const std::string& nome, const std::string& cpf,
+                   const std::string& telefone)
+    : id_(id), nome_(nome), cpf_(cpf), telefone_(telefone), acesso_(nullptr) {}
+
+Paciente::Paciente(const Paciente& outro)
+    : id_(outro.id_), nome_(outro.nome_), cpf_(outro.cpf_),
+      telefone_(outro.telefone_),
+      acesso_(outro.acesso_ ? new Usuario(*outro.acesso_) : nullptr) {}
+
+Paciente& Paciente::operator=(const Paciente& outro) {
+    if (this != &outro) {
+        // aloca primeiro: se new lancar, o objeto continua integro
+        Usuario* novoAcesso = outro.acesso_ ? new Usuario(*outro.acesso_) : nullptr;
+        delete acesso_;
+        acesso_ = novoAcesso;
+        id_ = outro.id_;
+        nome_ = outro.nome_;
+        cpf_ = outro.cpf_;
+        telefone_ = outro.telefone_;
+    }
+    return *this;
+}
+
+Paciente::~Paciente() { delete acesso_; }
+
+int Paciente::getId() const { return id_; }
+const std::string& Paciente::getNome() const { return nome_; }
+const std::string& Paciente::getCpf() const { return cpf_; }
+const std::string& Paciente::getTelefone() const { return telefone_; }
+const Usuario* Paciente::getAcesso() const { return acesso_; }
+
+void Paciente::setId(int id) { id_ = id; }
+
+void Paciente::setAcesso(const Usuario& usuario) {
+    Usuario* novo = new Usuario(usuario);
+    delete acesso_;
+    acesso_ = novo;
+}
+
+void Paciente::removerAcesso() {
+    delete acesso_;
+    acesso_ = nullptr;
+}
+
+std::string Paciente::normalizarCpf(const std::string& cpf) {
+    std::string digitos;
+    for (char c : cpf) {
+        if (std::isdigit(static_cast<unsigned char>(c))) digitos += c;
+    }
+    return digitos;
+}
+
+==> src/Perfil.cpp <==
+#include "Perfil.h"
+
+std::string paraString(Perfil perfil) {
+    switch (perfil) {
+        case Perfil::Administrador: return "Administrador";
+        case Perfil::Gerente:       return "Gerente";
+        case Perfil::Medico:        return "Medico";
+        case Perfil::Recepcionista: return "Recepcionista";
+        case Perfil::Paciente:      return "Paciente";
+    }
+    return "Desconhecido";
+}
+
+bool temPermissaoRecepcao(Perfil perfil) {
+    return perfil == Perfil::Recepcionista || perfil == Perfil::Gerente ||
+           perfil == Perfil::Administrador;
+}
+
+==> src/RegistroClinico.cpp <==
+#include "RegistroClinico.h"
+
+RegistroClinico::RegistroClinico() : diagnostico_(), prescricao_() {}
+
+RegistroClinico::RegistroClinico(const RegistroClinico& outro)
+    : diagnostico_(outro.diagnostico_), prescricao_(outro.prescricao_) {}
+
+RegistroClinico& RegistroClinico::operator=(const RegistroClinico& outro) {
+    if (this != &outro) {
+        diagnostico_ = outro.diagnostico_;
+        prescricao_ = outro.prescricao_;
+    }
+    return *this;
+}
+
+RegistroClinico::~RegistroClinico() {}
+
+void RegistroClinico::setDiagnostico(const std::string& texto) { diagnostico_ = texto; }
+void RegistroClinico::setPrescricao(const std::string& texto) { prescricao_ = texto; }
+const std::string& RegistroClinico::getDiagnostico() const { return diagnostico_; }
+const std::string& RegistroClinico::getPrescricao() const { return prescricao_; }
+
+==> src/RepGen.cpp <==
+#include "RepGen.h"
+
+#include <stdexcept>
+
+RepGen::RepGen()
+    : mtx_(), pacientes_(), consultas_(), proximoIdPaciente_(1),
+      proximoIdConsulta_(1) {}
+
+RepGen::RepGen(const RepGen& outro)
+    : mtx_(), pacientes_(), consultas_(), proximoIdPaciente_(1),
+      proximoIdConsulta_(1) {
+    std::lock_guard<std::mutex> trava(outro.mtx_);  // o mutex NAO e copiado
+    pacientes_ = outro.pacientes_;
+    consultas_ = outro.consultas_;
+    proximoIdPaciente_ = outro.proximoIdPaciente_;
+    proximoIdConsulta_ = outro.proximoIdConsulta_;
+}
+
+RepGen& RepGen::operator=(const RepGen& outro) {
+    if (this != &outro) {
+        std::scoped_lock trava(mtx_, outro.mtx_);  // evita deadlock
+        pacientes_ = outro.pacientes_;
+        consultas_ = outro.consultas_;
+        proximoIdPaciente_ = outro.proximoIdPaciente_;
+        proximoIdConsulta_ = outro.proximoIdConsulta_;
+    }
+    return *this;
+}
+
+RepGen::~RepGen() {}
+
+std::expected<Paciente, ErroHealthSync> RepGen::inserirPaciente(const Paciente& p) {
+    std::lock_guard<std::mutex> trava(mtx_);
+    const std::string cpf = Paciente::normalizarCpf(p.getCpf());
+    for (const Paciente& existente : pacientes_) {
+        if (Paciente::normalizarCpf(existente.getCpf()) == cpf) {
+            return std::unexpected(ErroHealthSync::CpfDuplicado);
+        }
+    }
+    Paciente novo(p);
+    novo.setId(proximoIdPaciente_++);
+    pacientes_.push_back(novo);
+    return novo;
+}
+
+std::expected<Consulta, ErroHealthSync> RepGen::inserirConsultaSeLivre(
+    const Consulta& c) {
+    std::lock_guard<std::mutex> trava(mtx_);  // verificar + gravar = atomico
+    for (const Consulta& existente : consultas_) {
+        if (existente.getStatus() != StatusConsulta::Cancelada &&
+            existente.getMedico().getId() == c.getMedico().getId() &&
+            existente.getDataHora() == c.getDataHora()) {
+            return std::unexpected(ErroHealthSync::HorarioOcupado);
+        }
+    }
+    Consulta nova(c);
+    nova.setId(proximoIdConsulta_++);
+    consultas_.push_back(nova);
+    return nova;
+}
+
+std::optional<Consulta> RepGen::buscarConsulta(int id) const {
+    std::lock_guard<std::mutex> trava(mtx_);
+    for (const Consulta& c : consultas_) {
+        if (c.getId() == id) return c;
+    }
+    return std::nullopt;
+}
+
+bool RepGen::atualizarConsulta(const Consulta& c) {
+    std::lock_guard<std::mutex> trava(mtx_);
+    for (Consulta& existente : consultas_) {
+        if (existente.getId() == c.getId()) {
+            existente = c;
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<Consulta> RepGen::listarConsultasDoDia(const DataHora& dia) const {
+    std::lock_guard<std::mutex> trava(mtx_);
+    std::vector<Consulta> resultado;
+    for (const Consulta& c : consultas_) {
+        if (c.getDataHora().mesmoDia(dia)) resultado.push_back(c);
+    }
+    return resultado;
+}
+
+std::size_t RepGen::totalPacientes() const {
+    std::lock_guard<std::mutex> trava(mtx_);
+    return pacientes_.size();
+}
+
+std::size_t RepGen::totalConsultas() const {
+    std::lock_guard<std::mutex> trava(mtx_);
+    return consultas_.size();
+}
+
+std::optional<Paciente> RepGen::buscarPaciente(int id) const {
+    std::lock_guard<std::mutex> trava(mtx_);
+    for (const Paciente& p : pacientes_) {
+        if (p.getId() == id) return p;
+    }
+    return std::nullopt;
+}
+
+std::vector<Paciente> RepGen::listarPacientes() const {
+    std::lock_guard<std::mutex> trava(mtx_);
+    return pacientes_;
+}
+
+RepGen& RepGen::exigir(RepGen* repo) {
+    if (repo == nullptr) {
+        throw std::runtime_error("Servico sem repositorio associado");
+    }
+    return *repo;
+}
+
+==> src/ServicoAgenda.cpp <==
+#include "ServicoAgenda.h"
+
+#include <algorithm>
+
+ServicoAgenda::ServicoAgenda() : repo_(nullptr) {}
+ServicoAgenda::ServicoAgenda(RepGen& repo) : repo_(&repo) {}
+ServicoAgenda::ServicoAgenda(const ServicoAgenda& outro) : repo_(outro.repo_) {}
+
+ServicoAgenda& ServicoAgenda::operator=(const ServicoAgenda& outro) {
+    if (this != &outro) repo_ = outro.repo_;
+    return *this;
+}
+
+ServicoAgenda::~ServicoAgenda() {}
+
+std::expected<Consulta, ErroHealthSync> ServicoAgenda::agendarConsulta(
+    const Paciente& paciente, const Medico& medico, const DataHora& horario,
+    const Sessao& sessao) {
+    RepGen& repo = RepGen::exigir(repo_);
+
+    if (!temPermissaoRecepcao(sessao.getPerfil())) {
+        return std::unexpected(ErroHealthSync::AcessoNegado);
+    }
+    if (paciente.getId() <= 0 || medico.getId() <= 0 || !horario.ehValida() ||
+        horario.ehPassado()) {
+        return std::unexpected(ErroHealthSync::DadosInvalidos);  // CA-02.3
+    }
+    return repo.inserirConsultaSeLivre(Consulta(paciente, medico, horario));
+}
+
+std::expected<std::vector<Consulta>, ErroHealthSync> ServicoAgenda::consultarAgenda(
+    const DataHora& dia, const Sessao& sessao) {
+    RepGen& repo = RepGen::exigir(repo_);
+
+    if (!temPermissaoRecepcao(sessao.getPerfil())) {
+        return std::unexpected(ErroHealthSync::AcessoNegado);
+    }
+    if (!dia.ehValida()) {
+        return std::unexpected(ErroHealthSync::DadosInvalidos);
+    }
+
+    std::vector<Consulta> agenda;
+    for (const Consulta& c : repo.listarConsultasDoDia(dia)) {
+        if (c.getStatus() != StatusConsulta::Cancelada) agenda.push_back(c);  // CA-03.2
+    }
+    std::sort(agenda.begin(), agenda.end(),
+              [](const Consulta& a, const Consulta& b) {
+                  return a.getDataHora() < b.getDataHora();
+              });
+    return agenda;
+}
+
+std::expected<std::vector<Consulta>, ErroHealthSync> ServicoAgenda::consultarAgendaDoMedico(
+    const DataHora& dia, const Sessao& sessao) {
+    RepGen& repo = RepGen::exigir(repo_);
+
+    if (sessao.getPerfil() != Perfil::Medico) {
+        return std::unexpected(ErroHealthSync::AcessoNegado);
+    }
+    if (!dia.ehValida()) {
+        return std::unexpected(ErroHealthSync::DadosInvalidos);
+    }
+
+    std::vector<Consulta> agenda;
+    for (const Consulta& c : repo.listarConsultasDoDia(dia)) {
+        if (c.getStatus() != StatusConsulta::Cancelada &&
+            c.getMedico().getId() == sessao.getIdUsuario()) {
+            agenda.push_back(c);
+        }
+    }
+    std::sort(agenda.begin(), agenda.end(),
+              [](const Consulta& a, const Consulta& b) {
+                  return a.getDataHora() < b.getDataHora();
+              });
+    return agenda;
+}
+
+==> src/ServicoHistorico.cpp <==
+#include "ServicoHistorico.h"
+
+ServicoHistorico::ServicoHistorico() : repo_(nullptr), ultimoErro_() {}
+ServicoHistorico::ServicoHistorico(RepGen& repo) : repo_(&repo), ultimoErro_() {}
+
+ServicoHistorico::ServicoHistorico(const ServicoHistorico& outro)
+    : repo_(outro.repo_), ultimoErro_(outro.ultimoErro_) {}
+
+ServicoHistorico& ServicoHistorico::operator=(const ServicoHistorico& outro) {
+    if (this != &outro) {
+        repo_ = outro.repo_;
+        ultimoErro_ = outro.ultimoErro_;
+    }
+    return *this;
+}
+
+ServicoHistorico::~ServicoHistorico() {}
+
+bool ServicoHistorico::registrarDiagnostico(int idConsulta, const std::string& texto,
+                                            const Sessao& sessao) {
+    return registrar(idConsulta, texto, sessao, true);
+}
+
+bool ServicoHistorico::registrarPrescricao(int idConsulta, const std::string& texto,
+                                           const Sessao& sessao) {
+    return registrar(idConsulta, texto, sessao, false);
+}
+
+std::expected<std::string, ErroHealthSync> ServicoHistorico::consultarDiagnostico(
+    int idConsulta, const Sessao& sessao) {
+    return consultar(idConsulta, sessao, true);
+}
+
+std::expected<std::string, ErroHealthSync> ServicoHistorico::consultarPrescricao(
+    int idConsulta, const Sessao& sessao) {
+    return consultar(idConsulta, sessao, false);
+}
+
+std::optional<ErroHealthSync> ServicoHistorico::getUltimoErro() const {
+    return ultimoErro_;
+}
+
+bool ServicoHistorico::registrar(int idConsulta, const std::string& texto,
+                                 const Sessao& sessao, bool ehDiagnostico) {
+    ultimoErro_.reset();
+    RepGen& repo = RepGen::exigir(repo_);
+
+    // perfil verificado ANTES da busca: nao revela se a consulta existe
+    if (sessao.getPerfil() != Perfil::Medico) {
+        ultimoErro_ = ErroHealthSync::AcessoNegado;
+        return false;
+    }
+    std::optional<Consulta> consulta = repo.buscarConsulta(idConsulta);
+    if (!consulta) {
+        ultimoErro_ = ErroHealthSync::NaoEncontrado;
+        return false;
+    }
+    if (consulta->getMedico().getId() != sessao.getIdUsuario()) {  // CA-04.1
+        ultimoErro_ = ErroHealthSync::AcessoNegado;
+        return false;
+    }
+    if (texto.empty()) {
+        ultimoErro_ = ErroHealthSync::DadosInvalidos;
+        return false;
+    }
+
+    RegistroClinico& registro = consulta->obterOuCriarRegistro();
+    if (ehDiagnostico) registro.setDiagnostico(texto);
+    else registro.setPrescricao(texto);
+
+    return repo.atualizarConsulta(*consulta);
+}
+
+std::expected<std::string, ErroHealthSync> ServicoHistorico::consultar(
+    int idConsulta, const Sessao& sessao, bool ehDiagnostico) {
+    RepGen& repo = RepGen::exigir(repo_);
+
+    if (sessao.getPerfil() != Perfil::Medico) {  // CA-04.2
+        return std::unexpected(ErroHealthSync::AcessoNegado);
+    }
+    std::optional<Consulta> consulta = repo.buscarConsulta(idConsulta);
+    if (!consulta) return std::unexpected(ErroHealthSync::NaoEncontrado);
+    if (consulta->getMedico().getId() != sessao.getIdUsuario()) {
+        return std::unexpected(ErroHealthSync::AcessoNegado);
+    }
+
+    const RegistroClinico* registro = consulta->getRegistro();
+    if (registro == nullptr) return std::unexpected(ErroHealthSync::NaoEncontrado);
+
+    const std::string& texto =
+        ehDiagnostico ? registro->getDiagnostico() : registro->getPrescricao();
+    if (texto.empty()) return std::unexpected(ErroHealthSync::NaoEncontrado);
+    return texto;
+}
+
+==> src/ServicoPacientes.cpp <==
+#include "ServicoPacientes.h"
+
+ServicoPacientes::ServicoPacientes() : repo_(nullptr), ultimoErro_() {}
+ServicoPacientes::ServicoPacientes(RepGen& repo) : repo_(&repo), ultimoErro_() {}
+
+ServicoPacientes::ServicoPacientes(const ServicoPacientes& outro)
+    : repo_(outro.repo_), ultimoErro_(outro.ultimoErro_) {}
+
+ServicoPacientes& ServicoPacientes::operator=(const ServicoPacientes& outro) {
+    if (this != &outro) {
+        repo_ = outro.repo_;  // ponteiro nao proprietario: copia rasa
+        ultimoErro_ = outro.ultimoErro_;
+    }
+    return *this;
+}
+
+ServicoPacientes::~ServicoPacientes() {}  // nao e dono do repositorio
+
+bool ServicoPacientes::cadastrar(const DadosPaciente& dados, Paciente& criado,
+                                 const Sessao& sessao) {
+    ultimoErro_.reset();
+    RepGen& repo = RepGen::exigir(repo_);
+
+    if (!temPermissaoRecepcao(sessao.getPerfil())) {
+        ultimoErro_ = ErroHealthSync::AcessoNegado;
+        return false;
+    }
+    if (dados.getNome().empty() || Paciente::normalizarCpf(dados.getCpf()).size() != 11) {
+        ultimoErro_ = ErroHealthSync::DadosInvalidos;
+        return false;
+    }
+
+    auto resultado = repo.inserirPaciente(
+        Paciente(0, dados.getNome(), dados.getCpf(), dados.getTelefone()));
+    if (!resultado) {
+        ultimoErro_ = resultado.error();
+        return false;
+    }
+    criado = *resultado;
+    return true;
+}
+
+std::optional<ErroHealthSync> ServicoPacientes::getUltimoErro() const {
+    return ultimoErro_;
+}
+
+std::expected<Paciente, ErroHealthSync> ServicoPacientes::buscarPorId(
+    int id, const Sessao& sessao) {
+    RepGen& repo = RepGen::exigir(repo_);
+    if (!temPermissaoRecepcao(sessao.getPerfil())) {
+        return std::unexpected(ErroHealthSync::AcessoNegado);
+    }
+    std::optional<Paciente> p = repo.buscarPaciente(id);
+    if (!p) return std::unexpected(ErroHealthSync::NaoEncontrado);
+    return *p;
+}
+
+std::expected<std::vector<Paciente>, ErroHealthSync> ServicoPacientes::listar(
+    const Sessao& sessao) {
+    RepGen& repo = RepGen::exigir(repo_);
+    if (!temPermissaoRecepcao(sessao.getPerfil())) {
+        return std::unexpected(ErroHealthSync::AcessoNegado);
+    }
+    return repo.listarPacientes();
+}
+
+==> src/Sessao.cpp <==
+#include "Sessao.h"
+
+Sessao::Sessao() : usuario_() {}
+Sessao::Sessao(const Usuario& usuario) : usuario_(usuario) {}
+Sessao::Sessao(const Sessao& outra) : usuario_(outra.usuario_) {}
+
+Sessao& Sessao::operator=(const Sessao& outra) {
+    if (this != &outra) usuario_ = outra.usuario_;
+    return *this;
+}
+
+Sessao::~Sessao() {}
+
+const Usuario& Sessao::getUsuario() const { return usuario_; }
+int Sessao::getIdUsuario() const { return usuario_.getId(); }
+Perfil Sessao::getPerfil() const { return usuario_.getPerfil(); }
+
+==> src/StatusConsulta.cpp <==
+#include "StatusConsulta.h"
+
+std::string paraString(StatusConsulta status) {
+    switch (status) {
+        case StatusConsulta::Agendada:   return "Agendada";
+        case StatusConsulta::Confirmada: return "Confirmada";
+        case StatusConsulta::Cancelada:  return "Cancelada";
+    }
+    return "Desconhecido";
+}
+
+==> src/Usuario.cpp <==
+#include "Usuario.h"
+
+Usuario::Usuario() : id_(0), nome_(), email_(), perfil_(Perfil::Paciente) {}
+
+Usuario::Usuario(int id, const std::string& nome, Perfil perfil,
+                 const std::string& email)
+    : id_(id), nome_(nome), email_(email), perfil_(perfil) {}
+
+Usuario::Usuario(const Usuario& outro)
+    : id_(outro.id_), nome_(outro.nome_), email_(outro.email_),
+      perfil_(outro.perfil_) {}
+
+Usuario& Usuario::operator=(const Usuario& outro) {
+    if (this != &outro) {
+        id_ = outro.id_;
+        nome_ = outro.nome_;
+        email_ = outro.email_;
+        perfil_ = outro.perfil_;
+    }
+    return *this;
+}
+
+Usuario::~Usuario() {}
+
+int Usuario::getId() const { return id_; }
+const std::string& Usuario::getNome() const { return nome_; }
+const std::string& Usuario::getEmail() const { return email_; }
+Perfil Usuario::getPerfil() const { return perfil_; }
